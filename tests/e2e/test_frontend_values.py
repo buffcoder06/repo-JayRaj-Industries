@@ -162,6 +162,10 @@ def test_datewise_pending_matches_database_and_is_sorted(open_page):
     names = list(shown.keys())
     assert names == sorted(names, key=lambda n: n.lower()), "Pending list must be A-Z"
     assert parse_num(page.inner_text("#datewiseTotal1")) == sum(expected.values())
+    # The Pending material card is the real pending of all chalans (old app's
+    # logic), not "in - out for the range".
+    expect(page.locator("#statNetPending")).not_to_have_text("—")
+    assert parse_num(page.inner_text("#statNetPending")) == sum(expected.values())
     # The Chalan Process screen must agree with the Pending report.
     page.goto("/ChalanProcess/Index")
     expect(page.locator("#kpiPending")).not_to_have_text("—")
@@ -189,6 +193,8 @@ def test_datewise_reloads_when_dates_change_and_has_no_share_column(open_page):
     page.wait_for_timeout(500)
     assert _datewise_rows(page) == expected
     assert parse_num(page.inner_text("#statInPeriod")) == sum(expected.values())
+    real_pending = db.scalar("SELECT SUM(CAST(f_Pending_Quantity AS bigint)) " + ACTIVE_LIST)
+    assert parse_num(page.inner_text("#statNetPending")) == real_pending    # not tied to the dates
 
     page.click(".jr-segmented__btn[data-tab=outward]")
     page.wait_for_load_state("networkidle")

@@ -125,9 +125,8 @@ function loadPending() {
     });
 }
 
-// The 3-cell period strip (In / Out / Net pending) is shown regardless of
-// which tab is active, so it's fetched independently of the table data —
-// both from the same date-range-scoped endpoints the tabs already use.
+// The 3-card strip is shown on every tab, so it's fetched independently of
+// the table: Incoming and Outgoing for the chosen dates, Pending as on today.
 function loadPeriodMetrics() {
     var startDate = $('#txtFromDate').val();
     var endDate = $('#txtToDate').val();
@@ -142,8 +141,6 @@ function loadPeriodMetrics() {
                 return sum + parseToNumber(getFirstValue(item, ['MaterialInQuantity', 'materialInQuantity', 'f_Actual_InMaterial_Quantity'], 0));
             }, 0);
             $('#statInPeriod').text(formatNumber(totalIn));
-            $('#statInPeriod').data('total', totalIn);
-            updateNetPending();
         },
         error: function () { $('#statInPeriod').text('—'); }
     });
@@ -163,21 +160,32 @@ function loadPeriodMetrics() {
                 if (out > 0 || rej > 0) componentCount++;
             });
             $('#statOutPeriod').text(formatNumber(totalOut));
-            $('#statOutPeriod').data('total', totalOut);
-            $('#statOutPeriod').data('rejtotal', totalRej);
-            updateNetPending();
             updatePageMeta(componentCount);
         },
         error: function () { $('#statOutPeriod').text('—'); }
     });
+
+    loadRealPending();
 }
 
-function updateNetPending() {
-    var inTotal = $('#statInPeriod').data('total');
-    var outTotal = $('#statOutPeriod').data('total');
-    var rejTotal = $('#statOutPeriod').data('rejtotal');
-    if (inTotal === undefined || outTotal === undefined || rejTotal === undefined) return;
-    $('#statNetPending').text(formatNumber(inTotal - outTotal - rejTotal));
+// Pending material = the real pending of all chalans, as in the original app
+// (its pending was never date-wise; a date-wise attempt was reverted). The
+// redesign showed "in − out − rejected for the range", which mixed months:
+// out entries in a range are often against chalans received earlier. Same
+// endpoint and figure as the Pending tab total and the Chalan Process card.
+function loadRealPending() {
+    $.ajax({
+        url: '/GetDatewiseData/GetTotalComponentDetails',
+        type: 'GET',
+        dataType: 'json',
+        success: function (data) {
+            var totalPending = (data || []).reduce(function (sum, item) {
+                return sum + parseToNumber(getFirstValue(item, ['PendingMaterialQuantity', 'PendingQuantity', 'pendingQuantity', 'f_Pending_Quantity'], 0));
+            }, 0);
+            $('#statNetPending').text(formatNumber(totalPending));
+        },
+        error: function () { $('#statNetPending').text('—'); }
+    });
 }
 
 function updatePageMeta(componentCount) {
