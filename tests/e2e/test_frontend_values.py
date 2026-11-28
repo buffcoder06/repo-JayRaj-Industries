@@ -240,7 +240,7 @@ def test_invoice_lines_match_api(open_page):
     assert api["success"] is True
     page.click("#btnLoadInvoiceData")
     page.wait_for_selector(".swal2-popup")          # "Loaded" (or a no-data message)
-    page.click(".swal2-close")
+    page.click(".swal2-confirm")
     rows = page.locator("#invoiceItemsTable tbody tr.invoice-item-row")
     assert rows.count() == len(api["items"])
     shown_qty = page.evaluate("""() => [...document.querySelectorAll('#invoiceItemsTable tbody tr.invoice-item-row')].map(r => {

@@ -29,8 +29,8 @@ def swal(page, timeout=15000):
 
 
 def close_swal(page):
-    """Close a toast message with its ✕ (messages have no OK button)."""
-    page.click(".swal2-close")
+    """Close a message dialog with its OK button."""
+    page.click(".swal2-confirm")
     page.wait_for_selector(".swal2-popup", state="detached")
 
 
@@ -136,12 +136,13 @@ def test_record_out_rejected_and_delete(open_page, data):
     page.wait_for_selector(".jr-modal-backdrop--docked", state="detached")
     title, text = swal(page)                                      # success confirmation
     assert title == "Saved!"
-    toast = page.locator(".swal2-popup.swal2-toast.jr-toast--success")    # a toast, not a dialog
-    assert toast.is_visible() and page.locator(".swal2-confirm").is_hidden()
-    page.wait_for_timeout(400)                                    # let the slide-in finish
-    box, vw = toast.bounding_box(), page.viewport_size["width"]
-    assert abs((box["x"] + box["width"] / 2) - vw / 2) < 40      # centred left-right
-    assert box["y"] < 60                                          # at the top of the screen
+    msg = page.locator(".swal2-popup.jr-msg.jr-msg--success")    # a centred dialog with OK
+    assert msg.is_visible() and page.inner_text(".swal2-confirm").strip() == "OK"
+    page.wait_for_timeout(2500)
+    assert msg.is_visible()                                       # stays until OK is pressed
+    box, vp = msg.bounding_box(), page.viewport_size
+    assert abs((box["x"] + box["width"] / 2) - vp["width"] / 2) < 40
+    assert abs((box["y"] + box["height"] / 2) - vp["height"] / 2) < 120
     assert f"30 Nos recorded out on chalan {chalan['chalanNo']}." in text and "70 Nos still pending." in text
     close_swal(page)
     db_row = data.chalan(chalan["chalanNo"])
@@ -173,7 +174,7 @@ def test_record_out_rejected_and_delete(open_page, data):
     rej_row.locator(".jr-row-btn--danger").click()
     title, _ = swal(page)
     assert title == "Delete this entry?"
-    assert page.locator(".swal2-toast").count() == 0              # questions stay a dialog
+    assert page.locator(".jr-msg").count() == 0                   # a question, not a message
     page.click(".swal2-confirm")
     page.wait_for_timeout(1500)
     db_row = data.chalan(chalan["chalanNo"])
@@ -244,7 +245,7 @@ def test_invoice_loads_and_pdf_downloads(open_page):
     page = open_page("desktop", "/Invoice/Index")
     page.click("#btnLoadInvoiceData")
     page.wait_for_selector(".swal2-popup")          # "Loaded" (or a no-data message)
-    page.click(".swal2-close")
+    page.click(".swal2-confirm")
     if page.locator("#invoiceItemsTable tbody tr.invoice-item-row").count() == 0:
         pytest.skip("no invoice lines for the current month")
     with page.expect_download(timeout=90000) as dl:
@@ -328,6 +329,6 @@ def test_save_and_add_another_confirms_and_reopens(open_page, data):
     page.click("#dockedSaveAnother")
     title, text = swal(page)
     assert title == "Saved!" and "30 Nos still pending." in text
-    page.wait_for_selector(".swal2-popup", state="detached", timeout=5000)   # closes by itself
-    assert page.is_visible("#dockedSaveEntry")                               # form is open again
+    close_swal(page)                                                         # press OK
+    page.wait_for_selector("#dockedSaveEntry", state="visible")              # form opens again
     assert "30 Nos will remain pending" in page.inner_text("#dockedBalanceLabel")

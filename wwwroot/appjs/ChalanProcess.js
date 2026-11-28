@@ -443,9 +443,10 @@ function openDockedPanel(hdrSeq, mode) {
                         ? formatNumber(stillPending) + ' Nos still pending.'
                         : 'Nothing pending — chalan closed.');
                     if (keepOpen && stillPending > 0) {
-                        // "Save & add another": short confirmation, then the form reopens.
-                        openDockedPanel(hdrSeq, 'record');
-                        Swal.fire({ icon: 'success', title: 'Saved!', text: summary, timer: 1600, showConfirmButton: false });
+                        // "Save & add another": confirm, then reopen the form after OK.
+                        closeDockedPanel();
+                        Swal.fire({ icon: 'success', title: 'Saved!', text: summary, confirmButtonColor: '#28a745' })
+                            .then(function () { openDockedPanel(hdrSeq, 'record'); });
                     } else {
                         closeDockedPanel();
                         Swal.fire({ icon: 'success', title: 'Saved!', text: summary, confirmButtonColor: '#28a745' });
