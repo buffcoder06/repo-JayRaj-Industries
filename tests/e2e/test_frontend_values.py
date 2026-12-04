@@ -238,6 +238,32 @@ def test_dashboard_month_summary_matches_database(open_page):
     assert parse_num(page.inner_text("#dashIncomingChalan")) == expected
 
 
+def test_kundalik_engineers_invoice_has_no_raw_case_diff(open_page):
+    page = open_page("desktop", "/Invoice/Index")
+    api = page.request.get("/Invoice/GetInvoiceLineItems?startDate=2020-01-01&endDate=2030-12-31"
+                           "&invoiceProfile=kundalik_engineers").json()
+    assert api["success"] is True
+    names = [i["itemDescription"].upper() for i in api["items"]]
+    assert not any("RAW CASE DIFF" in n for n in names), names
+    has_lwd = db.scalar("SELECT COUNT(*) FROM dbo.t_JR_Chalan_Process_Dtls WHERE f_active = 1 "
+                        "AND CAST(f_OutMaterial_Quantity AS int) > 0 AND REPLACE(UPPER(f_Component_Desc), ' ', '') LIKE 'JLWD%'")
+    if has_lwd:
+        assert any(n.replace(" ", "").startswith("JLWD") for n in names)   # J LWD still invoiced
+
+
+def test_invoice_contact_and_email_on_one_line(open_page):
+    page = open_page("desktop", "/Invoice/Index")
+    line = page.locator(".invoice-subtext--contact")
+    assert "Email ID" in line.inner_text()
+    one_line = page.evaluate("""() => { const el = document.querySelector('.invoice-subtext--contact');
+        const lh = parseFloat(getComputedStyle(el).lineHeight); return el.getBoundingClientRect().height < lh * 1.5; }""")
+    assert one_line, "Email ID wraps onto a second line"
+    fits = page.evaluate("""() => { const el = document.querySelector('.invoice-subtext--contact');
+        const box = el.parentElement.getBoundingClientRect(); const r = document.createRange(); r.selectNodeContents(el);
+        const t = r.getBoundingClientRect(); return t.left >= box.left - 1 && t.right <= box.right + 1; }""")
+    assert fits, "contact line is wider than the header column"
+
+
 def test_invoice_lines_match_api(open_page):
     page = open_page("desktop", "/Invoice/Index")
     start, end = page.input_value("#invFromDate"), page.input_value("#invToDate")

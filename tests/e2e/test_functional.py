@@ -238,7 +238,13 @@ def test_datewise_pending_pdf_downloads(open_page):
         page.click("#btnDownloadPendingPdf")
     assert dl.value.suggested_filename == "Pending_Material_All_Dates.pdf"
     with open(dl.value.path(), "rb") as f:
-        assert f.read(5) == b"%PDF-"
+        pdf = f.read()
+    assert pdf[:5] == b"%PDF-"
+    # Same as the original app: the date printed is the range's "To" date
+    # (last day of the month by default), not today's date.
+    to_date = date.fromisoformat(page.input_value("#txtToDate"))
+    expected = f"Date: {to_date.day:02d}-{to_date.strftime('%b')}-{to_date.year}"
+    assert expected.encode() in pdf, f"{expected!r} not printed on the PDF"
 
 
 def test_invoice_loads_and_pdf_downloads(open_page):

@@ -298,12 +298,13 @@ async function downloadPendingPdf() {
     doc.setLineWidth(0.25);
     doc.line(subtitleX - (subtitleWidth / 2), subtitleY + 1.2, subtitleX + (subtitleWidth / 2), subtitleY + 1.2);
 
-    // Pending is a position "as of today" (the original printed the To date,
-    // which defaults to the last day of the month — a future date).
     doc.setFont('times', 'bold');
     doc.setFontSize(11);
     doc.setTextColor(0, 0, 0);
-    doc.text('Date: ' + formatPdfDate(jrToday()), pageWidth - 14, 14, { align: 'right' });
+    // Same as the original app: the PDF date is the "To" date of the date
+    // range on the page (end of the month by default), not today's date.
+    var toDateRaw = $('#txtToDate').val() || '';
+    doc.text('Date: ' + (toDateRaw ? formatPdfDate(toDateRaw) : '-'), pageWidth - 14, 14, { align: 'right' });
 
     doc.autoTable({
         startY: 38,

@@ -1218,3 +1218,20 @@
   color: #5e718f;
   line-height: 1.4;
 }
+
+/* iPhone Safari enlarges text inside wide fixed-size blocks like this A4
+   sheet ("text inflation"), which pushed the header lines past their width
+   on phones. The sheet must render at its designed size everywhere. */
+.invoice-canvas {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* Contact + Email line: keep it on one line (Email ID used to wrap onto
+   its own line in the invoice and its PDF), slightly smaller text so it
+   fits the centre column of the header. */
+.invoice-subtext--contact {
+  white-space: nowrap;
+  font-size: 0.86rem;
+  letter-spacing: -0.005em;
+}
