@@ -193,12 +193,39 @@ def test_datewise_reloads_when_dates_change_and_has_no_share_column(open_page):
     page.wait_for_timeout(500)
     assert _datewise_rows(page) == expected
     assert parse_num(page.inner_text("#statInPeriod")) == sum(expected.values())
-    real_pending = db.scalar("SELECT SUM(CAST(f_Pending_Quantity AS bigint)) " + ACTIVE_LIST)
-    assert parse_num(page.inner_text("#statNetPending")) == real_pending    # not tied to the dates
+    # Pending material card = pending as on the END date (last month's end here).
+    assert parse_num(page.inner_text("#statNetPending")) == sum(pending_as_of(last_month_end).values())
+    assert page.inner_text("#statPendingAsOf").strip() == f"As on {last_month_end.day:02d} {last_month_end.strftime('%b %Y')}"
+
+    page.click(".jr-segmented__btn[data-tab=pending]")                       # Pending tab follows the end date
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(400)
+    assert _datewise_rows(page) == pending_as_of(last_month_end)
+    assert "Pending as on" in page.inner_text("#datewiseScopeNote")
 
     page.click(".jr-segmented__btn[data-tab=outward]")
     page.wait_for_load_state("networkidle")
     assert page.locator("#tblDatewiseResults thead th.c-qty2").is_visible()
+
+
+def pending_as_of(as_of: date) -> dict:
+    """Independent of the app's SQL: per component, for chalans received up to
+    as_of, incoming minus out + rejected up to as_of (never below 0 per chalan)."""
+    chalans = db.rows("SELECT f_Chalan_Proccess_HdrSeq AS s, f_Component_Desc AS c, f_ChalanDate AS d, "
+                      "CAST(f_Actual_InMaterial_Quantity AS int) AS q " + ACTIVE_LIST)
+    moves = db.rows("SELECT f_Chalan_Proccess_HdrSeq AS s, f_ChalanDtls_Date AS d, "
+                    "CAST(f_OutMaterial_Quantity AS int) + CAST(f_RejectMaterial_Quantity AS int) AS q "
+                    "FROM dbo.t_JR_Chalan_Process_Dtls WHERE f_active = 1")
+    moved = {}
+    for m in moves:
+        if date.fromisoformat(m["d"][:10]) <= as_of:
+            moved[m["s"]] = moved.get(m["s"], 0) + m["q"]
+    out = {}
+    for c in chalans:
+        if date.fromisoformat(c["d"][:10]) <= as_of:
+            name = c["c"].strip()
+            out[name] = out.get(name, 0) + max(0, c["q"] - moved.get(c["s"], 0))
+    return out
 
 
 def _datewise_rows(page) -> dict:

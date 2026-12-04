@@ -236,15 +236,54 @@ def test_datewise_pending_pdf_downloads(open_page):
     page.wait_for_load_state("networkidle")
     with page.expect_download(timeout=60000) as dl:
         page.click("#btnDownloadPendingPdf")
-    assert dl.value.suggested_filename == "Pending_Material_All_Dates.pdf"
     with open(dl.value.path(), "rb") as f:
         pdf = f.read()
     assert pdf[:5] == b"%PDF-"
     # Same as the original app: the date printed is the range's "To" date
     # (last day of the month by default), not today's date.
     to_date = date.fromisoformat(page.input_value("#txtToDate"))
-    expected = f"Date: {to_date.day:02d}-{to_date.strftime('%b')}-{to_date.year}"
-    assert expected.encode() in pdf, f"{expected!r} not printed on the PDF"
+    as_on = f"{to_date.day:02d}-{to_date.strftime('%b')}-{to_date.year}"
+    assert f"Date: {as_on}".encode() in pdf, f"Date: {as_on} not printed on the PDF"
+    assert dl.value.suggested_filename == f"Pending_Material_As_On_{as_on}.pdf"
+
+
+def _test_component_pending(page):
+    page.click(".jr-segmented__btn[data-tab=pending]")
+    page.wait_for_load_state("networkidle")
+    page.wait_for_timeout(400)
+    row = page.locator("#tblDatewiseResults tbody tr").filter(has_text=TEST_COMPONENT_TEXT)
+    return parse_num(row.locator("td").nth(2).inner_text()) if row.count() else 0
+
+
+def test_pending_is_as_on_the_end_date(open_page, data):
+    """100 Nos received last month, 40 sent out today: as on last month's end
+    100 were pending, as on this month's end 60 (start date never matters)."""
+    page = open_page("desktop", "/GetDatewiseData/Index")
+    last_month_start = (date.today().replace(day=1) - timedelta(days=1)).replace(day=1)
+
+    def pick(shortcut):
+        page.locator(".jr-page-title .jr-daterange__trigger").click()
+        page.locator(f".jr-daterange__chip[data-shortcut={shortcut}]").click()
+        page.wait_for_load_state("networkidle")
+        page.wait_for_timeout(400)
+
+    pick("last-month"); base_last = _test_component_pending(page)
+    pick("this-month"); base_this = _test_component_pending(page)
+
+    chalan = data.create_chalan(100, last_month_start + timedelta(days=4))
+    cp = open_page("desktop", "/ChalanProcess/Index")
+    find_chalan(cp, chalan["chalanNo"]).locator(".jr-row-action").click()
+    cp.fill("#dockedOutChalan", data.next_out_no())
+    cp.fill("#dockedQty", "40")
+    cp.click("#dockedSaveEntry")
+    swal(cp); close_swal(cp)
+    assert data.chalan(chalan["chalanNo"])["pending"] == 60
+
+    page.reload(); page.wait_for_load_state("networkidle")
+    pick("last-month")
+    assert _test_component_pending(page) - base_last == 100
+    pick("this-month")
+    assert _test_component_pending(page) - base_this == 60
 
 
 def test_invoice_loads_and_pdf_downloads(open_page):

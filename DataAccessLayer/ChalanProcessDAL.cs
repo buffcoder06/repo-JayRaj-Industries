@@ -196,6 +196,59 @@ public class ChalanProcessDAL
         );
     }
 
+    // Pending per component as on a date (the Datewise Pending report and its
+    // PDF): for every chalan received up to @AsOf, incoming minus what was sent
+    // out or rejected up to @AsOf, never below 0 per chalan. With no date it is
+    // the current pending. Checked against the stored pending for a far-future
+    // date: identical for every component (local and production data).
+    // Inline query on purpose: no new database object is needed.
+    private const string PendingAsOfSql = @"
+WITH chalans AS (
+    SELECT h.f_Chalan_Proccess_HdrSeq, h.f_Component_Desc,
+           CAST(h.f_Actual_InMaterial_Quantity AS int) AS qty_in
+    FROM dbo.t_JR_Chalan_Process h
+    WHERE h.f_active = 1
+      AND (@AsOf IS NULL OR TRY_CONVERT(date, h.f_ChalanDate, 23) <= @AsOf)
+), moved AS (
+    SELECT d.f_Chalan_Proccess_HdrSeq,
+           SUM(CAST(d.f_OutMaterial_Quantity AS int) + CAST(d.f_RejectMaterial_Quantity AS int)) AS qty_moved
+    FROM dbo.t_JR_Chalan_Process_Dtls d
+    WHERE d.f_active = 1
+      AND (@AsOf IS NULL OR TRY_CONVERT(date, d.f_ChalanDtls_Date, 23) <= @AsOf)
+    GROUP BY d.f_Chalan_Proccess_HdrSeq
+)
+SELECT c.f_Component_Desc,
+       SUM(CASE WHEN c.qty_in - ISNULL(m.qty_moved, 0) > 0 THEN c.qty_in - ISNULL(m.qty_moved, 0) ELSE 0 END) AS PendingQuantity
+FROM chalans c
+LEFT JOIN moved m ON m.f_Chalan_Proccess_HdrSeq = c.f_Chalan_Proccess_HdrSeq
+GROUP BY c.f_Component_Desc;";
+
+    public DataTable GetPendingAsOf(string? asOfDate)
+    {
+        object asOf = DBNull.Value;
+        if (!string.IsNullOrWhiteSpace(asOfDate))
+        {
+            if (!DateTime.TryParseExact(asOfDate, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None, out var parsed))
+            {
+                throw new ArgumentException("asOfDate must be yyyy-MM-dd.", nameof(asOfDate));
+            }
+            asOf = parsed.Date;
+        }
+
+        using (SqlConnection con = new SqlConnection(_connectionString))
+        using (SqlCommand cmd = new SqlCommand(PendingAsOfSql, con))
+        using (SqlDataAdapter adapter = new SqlDataAdapter(cmd))
+        {
+            cmd.CommandType = CommandType.Text;
+            cmd.Parameters.Add(new SqlParameter("@AsOf", SqlDbType.Date) { Value = asOf });
+            DataTable dt = new DataTable();
+            con.OpenWithRetry();
+            adapter.Fill(dt);
+            return dt;
+        }
+    }
+
     public DataTable GetTotalInComponentDetails(string? startDate = null, string? endDate = null)
     {
         return ExecuteDataTable("sp_Get_Total_InComponents_Dtls",

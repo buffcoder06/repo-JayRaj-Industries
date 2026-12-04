@@ -37,12 +37,12 @@
         <div class="jr-metric__label">Outgoing material</div>
         <div class="jr-metric__value jr-tabular" id="statOutPeriod">—</div>
     </div>
-    @* Real pending of all chalans (as in the original app), not tied to the
-       date range: same figure as the Pending tab and Chalan Process. *@
+    @* Pending as on the selected end date (start date not used): same figure
+       as the Pending tab total. *@
     <div class="jr-metric jr-metric--pending">
         <div class="jr-metric__label">Pending material</div>
         <div class="jr-metric__value jr-tabular" id="statNetPending">—</div>
-        <div class="jr-metric__qualifier">As on today · all dates</div>
+        <div class="jr-metric__qualifier" id="statPendingAsOf">As on today</div>
     </div>
 </section>
 

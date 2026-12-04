@@ -30,9 +30,9 @@ function runDatewiseReport() {
 
 function loadActiveDatewiseTab() {
     var isPending = activeDatewiseTab === 'pending';
-    // Pending is a stock position across all dates (as in the original app),
-    // so the date range only applies to the Incoming / Out material tabs.
-    $('#datewiseScopeNote').text(isPending ? 'Pending across all dates (date range not applied)' : '');
+    // Pending is a stock position as on the selected END date (client
+    // request); the start date is not used for it.
+    $('#datewiseScopeNote').text(isPending ? 'Pending as on ' + pendingAsOfLabel() + ' (end date of the range; start date not used)' : '');
     // The Rejected column is only used on the Out material tab.
     $('#tblDatewiseResults').toggleClass('jr-datewise--two-qty', activeDatewiseTab === 'outward');
     $('#btnDownloadPendingPdf').prop('hidden', !isPending);
@@ -96,17 +96,18 @@ function loadOutward() {
     });
 }
 
-// Restored from the original app: pending material per component across all
-// dates (no date range sent), sorted A-Z by component.
+// Pending material per component as on the selected end date, sorted A-Z.
+// The Download PDF button prints exactly these rows.
 function loadPending() {
     $('#datewiseQtyHeader1').text('Pending qty');
     $('#datewiseQtyHeader2').text('');
     $('#datewiseTotalsLabel').text('Total');
 
     $.ajax({
-        url: '/GetDatewiseData/GetTotalComponentDetails',
+        url: '/GetDatewiseData/GetPendingAsOf',
         type: 'GET',
         dataType: 'json',
+        data: { endDate: $('#txtToDate').val() || '' },
         success: function (data) {
             var rows = [];
             (data || []).forEach(function (item) {
@@ -168,16 +169,23 @@ function loadPeriodMetrics() {
     loadRealPending();
 }
 
-// Pending material = the real pending of all chalans, as in the original app
-// (its pending was never date-wise; a date-wise attempt was reverted). The
-// redesign showed "in − out − rejected for the range", which mixed months:
-// out entries in a range are often against chalans received earlier. Same
-// endpoint and figure as the Pending tab total and the Chalan Process card.
+// "30 Nov 2026" for the selected end date, or "today" when no range is set.
+function pendingAsOfLabel() {
+    var to = $('#txtToDate').val();
+    return to ? JRControls.formatDisplayDate(JRControls.parseIsoDate(to)) : 'today';
+}
+
+// Pending material card = pending as on the selected end date, the same
+// figure as the Pending tab total (and, when the end date is today or later,
+// the same as the Chalan Process card). Not "in − out for the range", which
+// mixed months: out entries in a range are often against older chalans.
 function loadRealPending() {
+    $('#statPendingAsOf').text('As on ' + pendingAsOfLabel());
     $.ajax({
-        url: '/GetDatewiseData/GetTotalComponentDetails',
+        url: '/GetDatewiseData/GetPendingAsOf',
         type: 'GET',
         dataType: 'json',
+        data: { endDate: $('#txtToDate').val() || '' },
         success: function (data) {
             var totalPending = (data || []).reduce(function (sum, item) {
                 return sum + parseToNumber(getFirstValue(item, ['PendingMaterialQuantity', 'PendingQuantity', 'pendingQuantity', 'f_Pending_Quantity'], 0));
@@ -373,7 +381,7 @@ async function downloadPendingPdf() {
     doc.setFont('times', 'normal');
     doc.text('Authorised Signatory', signTextX, signRoleY, { align: 'left' });
 
-    doc.save('Pending_Material_All_Dates.pdf');
+    doc.save('Pending_Material_As_On_' + (toDateRaw ? formatPdfDate(toDateRaw) : 'Today') + '.pdf');
 }
 
 function formatPdfDate(dateText) {
