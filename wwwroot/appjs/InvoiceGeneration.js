@@ -249,6 +249,26 @@
         if (el) el.value = today;
     }
 
+    // The bill date is remembered on this computer/phone: the page opens with
+    // the last date the user picked (e.g. the 30th of last month) instead of
+    // resetting to today. Today is used only when nothing was picked yet.
+    const BILL_DATE_KEY = "jr.invoice.lastBillDate";
+    function restoreBillDate() {
+        let saved = null;
+        try { saved = window.localStorage.getItem(BILL_DATE_KEY); } catch (e) { saved = null; }
+        const el = document.getElementById("invDate");
+        if (el && saved && /^\d{4}-\d{2}-\d{2}$/.test(saved)) {
+            el.value = saved;
+        } else {
+            setToday("invDate");
+        }
+    }
+    function rememberBillDate() {
+        const value = $("#invDate").val();
+        if (!value) return;
+        try { window.localStorage.setItem(BILL_DATE_KEY, value); } catch (e) { /* private mode: just don't remember */ }
+    }
+
     function setCurrentMonthDateRange(fromId, toId) {
         const now = new Date();
         const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -423,16 +443,16 @@
     }
 
     function buildScrapRow() {
-        const invoiceDate = $("#invDate").val();
+        // Only the description as typed: no automatic "(date)" after it, so
+        // the user can write the period themselves, e.g. "15 November scrap"
+        // (client request, all scrap parties).
         const desc = $("#scrapDescription").val() || "Casting Scrap";
         const qty = Number($("#scrapQty").val()) || 0;
         const rate = Number($("#scrapRatePerKg").val()) || 0;
-        const formattedInvoiceDate = formatDisplayDate(invoiceDate);
-        const period = formattedInvoiceDate ? ` (${formattedInvoiceDate})` : "";
 
         return [{
             srNo: 1,
-            itemDescription: `${desc}${period}`,
+            itemDescription: desc,
             qty: qty,
             unit: "Kg",
             rate: rate
@@ -623,7 +643,7 @@
     }
 
     $(document).ready(function () {
-        setToday("invDate");
+        restoreBillDate();
         setPoDateByContext();
         setCurrentMonthDateRange("invFromDate", "invToDate");
         syncHeader();
@@ -632,6 +652,7 @@
         applyInvoiceProfile($("#invoiceProfileSelect").val());
 
         $("#billTo, #billAddress, #partyGst, #partyPan, #invNo, #invDate, #poNo, #poDate, #scrapVehicleNo").on("input change", syncHeader);
+        $("#invDate").on("change", rememberBillDate);
         $(document).on("input change", ".inv-rate-input, .inv-qty-input", updateTotals);
         $("#btnAddInvoiceLine").on("click", function () {
             addManualInvoiceRow();

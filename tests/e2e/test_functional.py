@@ -244,6 +244,7 @@ def test_datewise_pending_pdf_downloads(open_page):
     to_date = date.fromisoformat(page.input_value("#txtToDate"))
     as_on = f"{to_date.day:02d}-{to_date.strftime('%b')}-{to_date.year}"
     assert f"Date: {as_on}".encode() in pdf, f"Date: {as_on} not printed on the PDF"
+    assert b"Spectral" in pdf, "company name not in the invoice font (Spectral)"
     assert dl.value.suggested_filename == f"Pending_Material_As_On_{as_on}.pdf"
 
 
@@ -284,6 +285,39 @@ def test_pending_is_as_on_the_end_date(open_page, data):
     assert _test_component_pending(page) - base_last == 100
     pick("this-month")
     assert _test_component_pending(page) - base_this == 60
+
+
+def test_scrap_invoice_line_has_no_automatic_date(open_page):
+    page = open_page("desktop", "/Invoice/Index")
+    pick_dropdown(page, ".jr-field:has(#invoiceProfileSelect)", "SCRAP INVOICE")
+    for party in page.locator("#scrapPartySelect option").evaluate_all("els => els.map(e => e.textContent.trim())"):
+        pick_dropdown(page, ".jr-field:has(#scrapPartySelect)", party)
+        page.fill("#scrapDescription", "15 November scrap")
+        page.fill("#scrapQty", "100")
+        page.fill("#scrapRatePerKg", "30")
+        page.click("#btnLoadInvoiceData")
+        swal(page); close_swal(page)
+        desc = page.locator("#invoiceItemsTable tbody tr.invoice-item-row").first.locator("td").nth(1).inner_text().strip()
+        assert desc == "15 November scrap", f"{party}: {desc!r}"      # no "(date)" added
+
+
+def test_bill_date_is_remembered(open_page):
+    page = open_page("desktop", "/Invoice/Index")
+    first = page.input_value("#invDate")
+    assert first                                                    # a date is always filled in
+    # Pick the 30th of last month in the date picker (as a user would).
+    last_month_end = date.today().replace(day=1) - timedelta(days=1)
+    target = last_month_end.replace(day=min(30, last_month_end.day))
+    page.locator(".jr-field:has(#invDate) .jr-daterange__trigger").click()
+    page.evaluate("""(iso) => { const el = document.getElementById('invDate'); el.value = iso;
+        el.dispatchEvent(new Event('change', { bubbles: true })); }""", target.isoformat())
+    page.keyboard.press("Escape")
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    assert page.input_value("#invDate") == target.isoformat()      # still the picked date, not today
+    label = page.inner_text(".jr-field:has(#invDate) .jr-daterange__label")
+    assert str(target.day) in label and target.strftime("%b") in label
+    assert f"{target.day:02d}" in page.inner_text("#pInvDate")         # printed on the bill too
 
 
 def test_invoice_loads_and_pdf_downloads(open_page):

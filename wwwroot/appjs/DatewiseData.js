@@ -289,11 +289,19 @@ async function downloadPendingPdf() {
         doc.addImage(logoImageData, 'PNG', 10, 6, 20, 20);
     }
 
-    doc.setFont('times', 'bold');
-    doc.setFontSize(14);
+    // Company name in the invoice's font (Spectral Bold, same red, slight
+    // letter spacing) so the heading looks the same on every document.
+    // Falls back to Times if the font file can't be loaded.
+    var companyName = 'JAYRAJ INDUSTRIES';
+    var brandFont = await loadBrandFont(doc);
+    doc.setFont(brandFont ? 'Spectral' : 'times', 'bold');
+    doc.setFontSize(brandFont ? 16 : 14);
     doc.setTextColor(193, 18, 31);
-    doc.text('JAYRAJ INDUSTRIES', 105, 14, { align: 'center' });
+    var nameSpacing = brandFont ? 0.12 : 0;   // mm, ~0.02em like the invoice
+    var nameWidth = doc.getTextWidth(companyName) + nameSpacing * (companyName.length - 1);
+    doc.text(companyName, (pageWidth - nameWidth) / 2, 14, { charSpace: nameSpacing });
     doc.setTextColor(0, 0, 0);
+    doc.setFont('times', 'bold');
     doc.setFontSize(12);
     doc.text('Pending Material Report', 105, 21, { align: 'center' });
     doc.setFont('times', 'normal');
@@ -392,6 +400,30 @@ function formatPdfDate(dateText) {
     var month = dt.toLocaleString('en-IN', { month: 'short' });
     var year = dt.getFullYear();
     return day + '-' + month + '-' + year;
+}
+
+// Embed Spectral Bold (the invoice heading font, wwwroot/fonts, SIL OFL) in
+// the PDF. Returns true when it is ready to use.
+var brandFontBase64 = null;
+async function loadBrandFont(doc) {
+    try {
+        if (!brandFontBase64) {
+            var response = await fetch('/fonts/Spectral-Bold.ttf');
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            var bytes = new Uint8Array(await response.arrayBuffer());
+            var binary = '';
+            for (var i = 0; i < bytes.length; i += 0x8000) {
+                binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+            }
+            brandFontBase64 = btoa(binary);
+        }
+        doc.addFileToVFS('Spectral-Bold.ttf', brandFontBase64);
+        doc.addFont('Spectral-Bold.ttf', 'Spectral', 'bold');
+        return true;
+    } catch (e) {
+        console.warn('Unable to load the brand font for the pending PDF; using Times.', e);
+        return false;
+    }
 }
 
 function loadImageAsDataUrl(src) {
